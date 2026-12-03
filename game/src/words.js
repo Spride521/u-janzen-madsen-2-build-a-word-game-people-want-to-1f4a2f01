@@ -552,3 +552,48 @@ export function pickLetter(rng) {
   return pickWeighted(rng, pool);
 }
 
+// True when the letters on hand (field + tray) can spell some 3-letter
+// word (finding #12): the spawn logic uses this to spot a dry spell.
+export function canSpellShortWord(letters) {
+  const counts = new Map();
+  for (const ch of letters) counts.set(ch, (counts.get(ch) ?? 0) + 1);
+  for (const word of WORDS_3) {
+    const need = new Map();
+    let ok = true;
+    for (const ch of word) {
+      need.set(ch, (need.get(ch) ?? 0) + 1);
+      if (need.get(ch) > (counts.get(ch) ?? 0)) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return true;
+  }
+  return false;
+}
+
+// A letter that completes a 3-letter word from the letters on hand
+// (exactly one letter short), or null when no word is one letter away.
+// The game spawns this after a dry spell so the field never stays
+// unspellable for long (finding #12).
+export function findRescueLetter(rng, letters) {
+  const counts = new Map();
+  for (const ch of letters) counts.set(ch, (counts.get(ch) ?? 0) + 1);
+  const options = [];
+  for (const word of WORDS_3) {
+    const need = new Map();
+    let missing = null;
+    let missingCount = 0;
+    for (const ch of word) {
+      need.set(ch, (need.get(ch) ?? 0) + 1);
+      if (need.get(ch) > (counts.get(ch) ?? 0)) {
+        missing = ch;
+        missingCount += 1;
+      }
+    }
+    if (missingCount === 1) options.push(missing);
+  }
+  if (options.length === 0) return null;
+  return options[Math.floor(rng() * options.length)];
+}
+

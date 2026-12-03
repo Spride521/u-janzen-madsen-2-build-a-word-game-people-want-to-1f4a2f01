@@ -2,12 +2,12 @@
 // locally without a build step: `node serve.ts` serves game/ on http://localhost:8080.
 // It sends the MIME types a browser game needs, refuses any path outside game/, and otherwise
 // does nothing clever: this is a development convenience, not a web server for the internet.
-import { createReadStream, statSync } from 'node:fs';
+import { createReadStream, realpathSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = resolve(fileURLToPath(new URL('./game', import.meta.url)));
+const root = realpathSync(resolve(fileURLToPath(new URL('./game', import.meta.url))));
 const args = process.argv.slice(2);
 const portIndex = args.indexOf('--port');
 const requested = portIndex === -1 ? 8080 : Number(args[portIndex + 1]);
@@ -38,7 +38,13 @@ const MIME: Record<string, string> = {
 };
 
 createServer((request, response) => {
-  const url = new URL(request.url ?? '/', 'http://localhost');
+  let url;
+  try {
+    url = new URL(request.url ?? '/', 'http://localhost');
+  } catch {
+    response.writeHead(400).end('bad request');
+    return;
+  }
   let pathname: string;
   try {
     pathname = decodeURIComponent(url.pathname);
@@ -52,9 +58,22 @@ createServer((request, response) => {
     response.writeHead(403).end('forbidden');
     return;
   }
+  // Resolve symlinks too: a link inside game/ pointing outside must not
+  // escape the game directory (finding #13).
+  let real: string;
+  try {
+    real = realpathSync(file);
+  } catch {
+    response.writeHead(404).end('not found');
+    return;
+  }
+  if (real !== root && !real.startsWith(root + sep)) {
+    response.writeHead(403).end('forbidden');
+    return;
+  }
   let size: number;
   try {
-    const stats = statSync(file);
+    const stats = statSync(real);
     if (!stats.isFile()) throw new Error('not a file');
     size = stats.size;
   } catch {
@@ -62,11 +81,18 @@ createServer((request, response) => {
     return;
   }
   response.writeHead(200, {
-    'content-type': MIME[extname(file).toLowerCase()] ?? 'application/octet-stream',
+    'content-type': MIME[extname(real).toLowerCase()] ?? 'application/octet-stream',
     'content-length': size,
     'cache-control': 'no-store',
   });
-  createReadStream(file).pipe(response);
+  // The file can become unreadable after the stat above; handle the
+  // stream error instead of crashing (finding #13).
+  const stream = createReadStream(real);
+  stream.on('error', () => {
+    if (!response.headersSent) response.writeHead(500).end('read error');
+    else response.destroy();
+  });
+  stream.pipe(response);
 }).listen(port, '127.0.0.1', () => {
   console.log(`game/ is on http://localhost:${port}`);
 });

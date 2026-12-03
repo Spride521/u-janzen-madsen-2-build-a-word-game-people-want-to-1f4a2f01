@@ -11,9 +11,15 @@ export const CONFIG = {
   lives: 3,
   // Score a player should reach for the "target beaten" line on the end screen.
   targetScore: 150,
+  // A word needs at least this many letters to score (finding #9).
+  minWordLength: 3,
   // Playfield height in px (style.css #field must match) and tile size in px.
   fieldHeight: 560,
   tileSize: 44,
+  // Height in px of the red floor strip at the bottom of the field
+  // (style.css #floor must match); a letter lands when its bottom edge
+  // touches the top of this strip (finding #6).
+  floorStripHeight: 46,
   // Falling speed in px/s at the start, and how much faster it gets.
   fallSpeedStart: 52,
   fallSpeedMax: 148,

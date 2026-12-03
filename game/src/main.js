@@ -24,8 +24,10 @@ function handleEvent(type, data = {}) {
       break;
     case 'valid':
       sound.validWord(data.combo);
+      // Show the actual remaining freeze, not the nominal one: a word
+      // scored during a gold freeze keeps the later deadline (finding #10).
       renderer.showMessage(
-        `+${data.points} — ${data.word}!${data.golden ? ' ★ Golden word, frozen 3s!' : ' Frozen 1.5s.'}`,
+        `+${data.points} — ${data.word}!${data.golden ? ` ★ Golden word, frozen ${data.freezeSecs.toFixed(1)}s!` : ` Frozen ${data.freezeSecs.toFixed(1)}s.`}`,
       );
       break;
     case 'invalid':
@@ -62,19 +64,49 @@ function handleEvent(type, data = {}) {
 
 // ---- how-to overlay (pauses a running round while open) ----
 
+// The overlay's primary button says "Resume" while a round is paused,
+// and every resume path goes through resumeRound (finding #7): the old
+// code let "Start playing" reset a round in progress.
+const startBtn = document.getElementById('start-btn');
+let lastFocused = null;
+
+function updateStartBtn() {
+  startBtn.textContent = game.phase === PHASE.PLAYING ? '▶ Resume' : '▶ Start playing';
+}
+
 function openHowto() {
+  lastFocused = document.activeElement;
   if (game.phase === PHASE.PLAYING) game.setPaused(true);
   renderer.setHowto(true);
+  updateStartBtn();
+  // Background controls stay inactive while the overlay is open, and
+  // focus moves into the overlay (finding #7).
+  document.getElementById('app').inert = true;
+  startBtn.focus();
 }
 
 function closeHowto() {
   renderer.setHowto(false);
   game.setPaused(false);
+  document.getElementById('app').inert = false;
+  updateStartBtn();
+}
+
+function resumeRound() {
+  closeHowto();
+  if (lastFocused && document.contains(lastFocused)) lastFocused.focus();
 }
 
 function startRound() {
+  if (game.phase === PHASE.PLAYING) {
+    resumeRound();
+    return;
+  }
   closeHowto();
   game.start();
+  // The start button is hidden now; move focus off it so gameplay keys
+  // reach the page instead of a hidden button.
+  startBtn.blur();
   renderer.render();
 }
 
@@ -99,14 +131,30 @@ document.getElementById('tray').addEventListener('pointerdown', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
+  // Escape always leaves the how-to, even from a focused button.
   if (renderer.howtoOpen) {
-    if (e.key === 'Enter' || e.key === 'Escape') {
+    if (e.key === 'Escape') {
       e.preventDefault();
       if (game.phase === PHASE.TITLE) startRound();
-      else closeHowto();
+      else resumeRound();
+      return;
+    }
+    // Enter resumes too, unless a button has focus: then the button's
+    // own click does it (finding #8).
+    if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
+      e.preventDefault();
+      if (game.phase === PHASE.TITLE) startRound();
+      else resumeRound();
     }
     return;
   }
+  // A focused button handles its own keys (finding #8): Enter/Space
+  // activate the button natively, and the game must not also catch a
+  // letter or submit the word.
+  if (e.target instanceof HTMLButtonElement) return;
+  // Shortcuts and held keys are not catches (finding #8).
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.repeat) return;
   if (game.phase === PHASE.END) {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -116,7 +164,9 @@ document.addEventListener('keydown', (e) => {
   }
   if (game.phase !== PHASE.PLAYING) return;
   if (/^[a-zA-Z]$/.test(e.key)) {
-    game.catchLetterByChar(e.key.toUpperCase());
+    // Shift + letter catches the lowest golden tile of that letter
+    // instead of the lowest tile (finding #12).
+    game.catchLetterByChar(e.key.toUpperCase(), e.shiftKey);
   } else if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault();
     game.submit();
@@ -128,12 +178,12 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-function wireButton(id, fn) {
+function wireButton(id, fn, keepFocus = false) {
   const btn = document.getElementById(id);
   btn.addEventListener('click', (e) => {
     sound.ensure();
     fn();
-    e.currentTarget.blur();
+    if (!keepFocus) e.currentTarget.blur();
   });
 }
 
@@ -144,7 +194,7 @@ wireButton('clear-btn', () => {
   if (game.phase === PHASE.PLAYING) game.clearTray();
 });
 wireButton('howto-btn', openHowto);
-wireButton('start-btn', startRound);
+wireButton('start-btn', startRound, true); // keep focus: resumeRound restores it (finding #7)
 wireButton('restart-btn', startRound);
 wireButton('sound-btn', (e) => {
   const on = sound.toggle();
@@ -199,12 +249,42 @@ setupShot();
 // Test hook for Playwright: drive the game without touching the DOM.
 window.__wordfall = { game, renderer, sound, CONFIG };
 
+// ---- floor geometry (finding #6): the collision line follows the
+// measured floor strip, including after a resize. ----
+
+function syncGeometry() {
+  game.setGeometry(renderer.measureGeometry());
+}
+syncGeometry();
+window.addEventListener('resize', syncGeometry);
+
+// ---- hidden-tab pause (finding #3): the round clock runs in real time,
+// so a hidden tab must pause deliberately instead of banking a huge
+// frame delta. Returning resumes where the round left off.
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (game.phase === PHASE.PLAYING && !game.paused) {
+      game.setPaused(true);
+      renderer.showMessage('Paused — tab hidden. Come back to keep playing.');
+    }
+  } else {
+    last = performance.now(); // no giant dt on return
+    if (game.phase === PHASE.PLAYING && game.paused && !renderer.howtoOpen) {
+      game.setPaused(false);
+    }
+  }
+});
+
 // ---- frame loop ----
 
 let last = performance.now();
 function frame(now) {
-  const dt = (now - last) / 1000;
+  let dt = (now - last) / 1000;
   last = now;
+  // A gap this big means the tab was hidden or throttled; the visibility
+  // pause owns long gaps, so cap the step as a safety net.
+  if (dt > 0.5) dt = 0.5;
   game.update(dt);
   renderer.render();
   requestAnimationFrame(frame);
