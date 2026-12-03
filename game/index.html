@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WORDFALL — Catch letters, spell words</title>
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>WORDFALL</h1>
+    <p class="tagline">Catch falling letters. Spell words before they hit the floor.</p>
+    <div id="hud">
+      <span class="hud-pill" id="hud-score"><span class="label">Score</span> <b>0</b></span>
+      <span class="hud-pill" id="hud-target"><span class="label">Target</span> <b>150</b></span>
+      <span class="hud-pill" id="hud-lives"><span class="label">Lives</span> <b>♥♥♥</b></span>
+      <span class="hud-pill" id="hud-time"><span class="label">Time</span> <b>2:30</b></span>
+      <span class="hud-pill" id="hud-combo"><span class="label">Combo</span> <b>×1.0</b></span>
+    </div>
+  </header>
+
+  <main id="field" aria-label="play field">
+    <div id="letters"></div>
+    <div id="freeze-banner" hidden>❄ Frozen — catch your breath!</div>
+    <div id="floor">⚠ Floor — don't let letters land here ⚠</div>
+  </main>
+
+  <section id="tray-area" aria-label="word tray">
+    <div id="tray"></div>
+    <div id="word-preview"></div>
+    <div id="controls">
+      <button id="submit-btn" type="button">✓ Spell it! (Enter)</button>
+      <button id="clear-btn" type="button">Clear</button>
+      <button id="howto-btn" type="button">? How to play</button>
+      <button id="sound-btn" type="button">🔊 Sound: on</button>
+    </div>
+    <div id="message" role="status"></div>
+  </section>
+
+  <footer>WORDFALL · a 150-second word-catching game · dictionary built in, no network needed</footer>
+</div>
+
+<!-- Title screen + how-to-play. Shown first; reopen it any time with "? How to play". -->
+<div id="howto" class="overlay">
+  <div class="card">
+    <h2>WORDFALL</h2>
+    <p class="subtitle">Catch falling letters. Spell words before they hit the floor.</p>
+
+    <h3>How to play</h3>
+    <ul>
+      <li><b>Letters rain down</b> in 7 columns. <b>Click a letter</b> — or <b>press its key</b> — to catch it into your tray (max 7).</li>
+      <li>Caught letters line up <b>in catch order</b> and spell your word. Click a tray tile to drop that letter.</li>
+      <li>Press <b>Enter</b> to spell it. A real word (3–7 letters) scores: letter points × a length bonus × your combo.</li>
+      <li>A letter that <b>hits the floor costs 1 life</b> and breaks your combo. Lose all 3 lives and the round ends.</li>
+    </ul>
+
+    <h3>The twist</h3>
+    <ul>
+      <li><b>Every word you spell freezes the fall</b> — 1.5 seconds to breathe and plan the next word.</li>
+      <li><b>Golden letters</b> (★, about 1 in 12) are worth <b>3× points</b> — and a word with one freezes the fall for <b>3 seconds</b>.</li>
+      <li><b>Combo:</b> each word in a row without a drop adds +25% points, up to ×2.0. One drop resets it.</li>
+    </ul>
+
+    <h3>Win the round</h3>
+    <p>Survive the full <b>150 seconds</b> with lives left and you win. Score <b>150+</b> for 3 stars. The rain gets faster as the clock runs down.</p>
+
+    <div class="keys">
+      <b>Click</b> / <b>A–Z</b> catch a letter &nbsp;·&nbsp; <b>Enter</b> spell the word &nbsp;·&nbsp;
+      <b>Backspace</b> undo last letter &nbsp;·&nbsp; <b>Esc</b> clear tray
+    </div>
+
+    <button id="start-btn" class="big-btn" type="button">▶ Start playing</button>
+    <p class="fineprint">2,500+ words in the built-in dictionary · keyboard + mouse · no sign-up, no network</p>
+  </div>
+</div>
+
+<!-- End of round. -->
+<div id="end" class="overlay" hidden>
+  <div class="card">
+    <h2 id="end-title">You win!</h2>
+    <p class="subtitle" id="end-subtitle">You survived the full 150 seconds.</p>
+    <div id="end-stars">★★★</div>
+    <div id="end-stats"></div>
+    <button id="restart-btn" class="big-btn" type="button">↻ Play again</button>
+    <p class="fineprint">Tip: golden letters freeze the fall for 3 seconds — save them for the fast final minute.</p>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
